@@ -1,0 +1,6 @@
+{
+  "name": "Saanj Atelier — Custom Women's Tailoring & Boutique",
+  "description": "Bespoke women's tailoring studio for submitting custom garment designs, guided body measurements, live order tracking, and tailor workshop management.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private customer or tailor account profile with saved contact details and measurement unit preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "defaultAddress": { "type": "string", "maxLength": 400 },
+        "preferredUnit": { "type": "string", "enum": ["in", "cm"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "preferredUnit", "createdAt", "updatedAt"]
+    },
+    "MeasurementProfile": {
+      "title": "MeasurementProfile",
+      "description": "Reusable set of body measurements saved under a customer profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "unit": { "type": "string", "enum": ["in", "cm"] },
+        "bust": { "type": "number" },
+        "waist": { "type": "number" },
+        "hip": { "type": "number" },
+        "shoulderWidth": { "type": "number" },
+        "sleeveLength": { "type": "number" },
+        "armhole": { "type": "number" },
+        "neckDepthFront": { "type": "number" },
+        "neckDepthBack": { "type": "number" },
+        "garmentLength": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "label", "unit", "bust", "waist", "hip",
+        "shoulderWidth", "sleeveLength", "armhole", "neckDepthFront",
+        "neckDepthBack", "garmentLength", "isDefault", "createdAt", "updatedAt"
+      ]
+    },
+    "TailorBoutique": {
+      "title": "TailorBoutique",
+      "description": "Public tailor boutique profile with showcase sample products, specialties, and INR starting rates.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "boutiqueName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "masterTailorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "locality": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "experienceYears": { "type": "number" },
+        "turnaroundDays": { "type": "number" },
+        "startingPrice": { "type": "number" },
+        "bio": { "type": "string", "maxLength": 600 },
+        "specialties": { "type": "array" },
+        "sampleProducts": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "boutiqueName", "masterTailorName", "city", "locality",
+        "experienceYears", "turnaroundDays", "startingPrice", "bio",
+        "specialties", "sampleProducts", "isPublished", "createdAt", "updatedAt"
+      ]
+    },
+    "TailorReview": {
+      "title": "TailorReview",
+      "description": "Verified customer rating and review of a tailor boutique's stitching work.",
+      "type": "object",
+      "properties": {
+        "tailorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "garmentType": {
+          "type": "string",
+          "enum": ["Kurti/Suit", "Blouse", "Lehenga", "Dress", "Trousers", "Custom"]
+        },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tailorId", "customerId", "customerName", "garmentType", "rating", "comment", "createdAt"]
+    },
+    "TailoringOrder": {
+      "title": "TailoringOrder",
+      "description": "Custom women's garment tailoring order assigned to a chosen tailor boutique.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tailorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tailorName": { "type": "string", "maxLength": 100 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "customerPhone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "deliveryAddress": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "garmentCategory": {
+          "type": "string",
+          "enum": ["Kurti/Suit", "Blouse", "Lehenga", "Dress", "Trousers", "Custom"]
+        },
+        "customInstructions": { "type": "string", "maxLength": 1200 },
+        "neckStyle": { "type": "string", "maxLength": 80 },
+        "sleeveStyle": { "type": "string", "maxLength": 80 },
+        "liningPreference": { "type": "string", "maxLength": 80 },
+        "fabricType": { "type": "string", "maxLength": 80 },
+        "fitPreference": {
+          "type": "string",
+          "enum": ["Tailored Slim", "Regular Comfort", "Relaxed Flow"]
+        },
+        "photoUrls": { "type": "array" },
+        "attachmentCount": { "type": "number" },
+        "measurementUnit": { "type": "string", "enum": ["in", "cm"] },
+        "measurements": { "type": "object" },
+        "preferredDeliveryDate": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "estimatedCompletionDate": { "type": "string", "maxLength": 20 },
+        "quotedPrice": { "type": "number" },
+        "quoteConfirmed": { "type": "boolean" },
+        "paymentPlan": { "type": "string", "enum": ["unpaid", "deposit", "full"] },
+        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Deposit Paid", "Paid in Full"] },
+        "amountPaid": { "type": "number" },
+        "depositAmount": { "type": "number" },
+        "paymentReceiptId": { "type": "string", "maxLength": 120 },
+        "tailorNotes": { "type": "string", "maxLength": 600 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Order Submitted",
+            "Accepted & Quoted",
+            "Cutting & Stitching",
+            "Quality Check",
+            "Out for Delivery",
+            "Delivered",
+            "Declined"
+          ]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber", "customerId", "customerName", "customerPhone", "deliveryAddress",
+        "garmentCategory", "customInstructions", "neckStyle", "sleeveStyle", "liningPreference",
+        "fabricType", "fitPreference", "photoUrls", "attachmentCount", "measurementUnit",
+        "measurements", "preferredDeliveryDate", "quoteConfirmed", "paymentPlan",
+        "paymentStatus", "amountPaid", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "OrderAttachment": {
+      "title": "OrderAttachment",
+      "description": "Write-once compressed customer reference photo uploaded for a specific tailoring order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/webp", "image/png"] },
+        "dataUrl": { "type": "string", "maxLength": 120000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "customerId", "fileName", "mimeType", "dataUrl", "createdAt"]
+    },
+    "OrderMessage": {
+      "title": "OrderMessage",
+      "description": "Real-time chat message between customer and tailor scoped to a single order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["customer", "tailor"] },
+        "text": { "type": "string", "maxLength": 1500 },
+        "photoUrl": { "type": "string", "maxLength": 300 },
+        "photoDataUrl": { "type": "string", "maxLength": 120000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted platform administrator record managed out-of-band.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["uid"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles containing PII."
+    },
+    "/users/{userId}/measurements/{profileId}": {
+      "schema": { "$ref": "#/entities/MeasurementProfile" },
+      "description": "Saved body measurement profiles owned by the parent user."
+    },
+    "/tailors/{tailorId}": {
+      "schema": { "$ref": "#/entities/TailorBoutique" },
+      "description": "Public tailor boutique listings with sample products and pricing."
+    },
+    "/tailors/{tailorId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/TailorReview" },
+      "description": "Customer ratings and work reviews for a tailor boutique."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/TailoringOrder" },
+      "description": "Custom garment orders accessible to the customer, assigned tailor, or admin."
+    },
+    "/orders/{orderId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/OrderAttachment" },
+      "description": "Write-once uploaded reference photo attachments scoped to a parent order."
+    },
+    "/orders/{orderId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/OrderMessage" },
+      "description": "Real-time chat messages between customer and tailor for a specific order."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only registry of administrator UIDs."
+    }
+  }
+}

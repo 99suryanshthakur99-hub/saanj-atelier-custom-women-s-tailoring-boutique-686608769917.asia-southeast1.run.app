@@ -1,0 +1,576 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Primitives ──────────────────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == '99persnal99@gmail.com'
+      );
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidMeasurementsMap(m) {
+      return m is map &&
+        m.keys().hasAll([
+          'bust', 'waist', 'hip', 'shoulderWidth', 'sleeveLength',
+          'armhole', 'neckDepthFront', 'neckDepthBack', 'garmentLength'
+        ]) &&
+        m.keys().hasOnly([
+          'bust', 'waist', 'hip', 'shoulderWidth', 'sleeveLength',
+          'armhole', 'neckDepthFront', 'neckDepthBack', 'garmentLength'
+        ]) &&
+        isValidNumberRange(m.bust, 10, 200) &&
+        isValidNumberRange(m.waist, 10, 200) &&
+        isValidNumberRange(m.hip, 10, 200) &&
+        isValidNumberRange(m.shoulderWidth, 5, 100) &&
+        isValidNumberRange(m.sleeveLength, 1, 120) &&
+        isValidNumberRange(m.armhole, 5, 80) &&
+        isValidNumberRange(m.neckDepthFront, 1, 60) &&
+        isValidNumberRange(m.neckDepthBack, 1, 60) &&
+        isValidNumberRange(m.garmentLength, 10, 220);
+    }
+
+    function isValidPhotoUrls(urls) {
+      return urls is list &&
+        urls.size() <= 3 &&
+        (urls.size() < 1 || (urls[0] is string && urls[0].size() >= 1 && urls[0].size() <= 300)) &&
+        (urls.size() < 2 || (urls[1] is string && urls[1].size() >= 1 && urls[1].size() <= 300)) &&
+        (urls.size() < 3 || (urls[2] is string && urls[2].size() >= 1 && urls[2].size() <= 300));
+    }
+
+    function isValidSampleProduct(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'title', 'category', 'price', 'imageUrl']) &&
+        item.keys().hasOnly(['id', 'title', 'category', 'price', 'imageUrl', 'notes']) &&
+        isValidId(item.id) &&
+        item.title is string && item.title.size() >= 2 && item.title.size() <= 80 &&
+        item.category in ['Kurti/Suit', 'Blouse', 'Lehenga', 'Dress', 'Trousers', 'Custom'] &&
+        isValidNumberRange(item.price, 100, 500000) &&
+        item.imageUrl is string && item.imageUrl.size() >= 5 && item.imageUrl.size() <= 120000 &&
+        (!('notes' in item) || (item.notes is string && item.notes.size() <= 160));
+    }
+
+    function isValidSampleProductsList(items) {
+      return items is list &&
+        items.size() <= 6 &&
+        (items.size() < 1 || isValidSampleProduct(items[0])) &&
+        (items.size() < 2 || isValidSampleProduct(items[1])) &&
+        (items.size() < 3 || isValidSampleProduct(items[2])) &&
+        (items.size() < 4 || isValidSampleProduct(items[3])) &&
+        (items.size() < 5 || isValidSampleProduct(items[4])) &&
+        (items.size() < 6 || isValidSampleProduct(items[5]));
+    }
+
+    function isValidSpecialtiesList(items) {
+      return items is list &&
+        items.size() >= 1 &&
+        items.size() <= 6 &&
+        items.hasOnly(['Kurti/Suit', 'Blouse', 'Lehenga', 'Dress', 'Trousers', 'Custom']);
+    }
+
+    // ── Entity Validation Blueprints ────────────────────────────────────────
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredUnit', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'defaultAddress', 'preferredUnit', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('defaultAddress' in data) || (data.defaultAddress is string && data.defaultAddress.size() <= 400)) &&
+        data.preferredUnit in ['in', 'cm'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMeasurement(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'label', 'unit', 'bust', 'waist', 'hip',
+          'shoulderWidth', 'sleeveLength', 'armhole', 'neckDepthFront',
+          'neckDepthBack', 'garmentLength', 'isDefault', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'label', 'unit', 'bust', 'waist', 'hip',
+          'shoulderWidth', 'sleeveLength', 'armhole', 'neckDepthFront',
+          'neckDepthBack', 'garmentLength', 'notes', 'isDefault', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == userId && isValidId(data.userId) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+        data.unit in ['in', 'cm'] &&
+        isValidNumberRange(data.bust, 10, 200) &&
+        isValidNumberRange(data.waist, 10, 200) &&
+        isValidNumberRange(data.hip, 10, 200) &&
+        isValidNumberRange(data.shoulderWidth, 5, 100) &&
+        isValidNumberRange(data.sleeveLength, 1, 120) &&
+        isValidNumberRange(data.armhole, 5, 80) &&
+        isValidNumberRange(data.neckDepthFront, 1, 60) &&
+        isValidNumberRange(data.neckDepthBack, 1, 60) &&
+        isValidNumberRange(data.garmentLength, 10, 220) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.isDefault is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTailor(data, tailorId) {
+      return data.keys().hasAll([
+          'ownerId', 'boutiqueName', 'masterTailorName', 'city', 'locality',
+          'experienceYears', 'turnaroundDays', 'startingPrice', 'bio',
+          'specialties', 'sampleProducts', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'boutiqueName', 'masterTailorName', 'city', 'locality',
+          'experienceYears', 'turnaroundDays', 'startingPrice', 'bio',
+          'specialties', 'sampleProducts', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        (data.ownerId == tailorId || isAdmin()) &&
+        data.boutiqueName is string && data.boutiqueName.size() >= 2 && data.boutiqueName.size() <= 100 &&
+        data.masterTailorName is string && data.masterTailorName.size() >= 2 && data.masterTailorName.size() <= 80 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        data.locality is string && data.locality.size() >= 2 && data.locality.size() <= 100 &&
+        isValidNumberRange(data.experienceYears, 0, 70) &&
+        isValidNumberRange(data.turnaroundDays, 1, 60) &&
+        isValidNumberRange(data.startingPrice, 100, 100000) &&
+        data.bio is string && data.bio.size() <= 600 &&
+        isValidSpecialtiesList(data.specialties) &&
+        isValidSampleProductsList(data.sampleProducts) &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data, tailorId) {
+      return data.keys().hasAll(['tailorId', 'customerId', 'customerName', 'garmentType', 'rating', 'comment', 'createdAt']) &&
+        data.keys().hasOnly(['tailorId', 'customerId', 'customerName', 'garmentType', 'rating', 'comment', 'createdAt']) &&
+        data.tailorId is string && data.tailorId == tailorId && isValidId(data.tailorId) &&
+        data.customerId is string && isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        data.garmentType in ['Kurti/Suit', 'Blouse', 'Lehenga', 'Dress', 'Trousers', 'Custom'] &&
+        (data.rating is int) && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 4 && data.comment.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'customerId', 'customerName', 'customerPhone', 'deliveryAddress',
+          'garmentCategory', 'customInstructions', 'neckStyle', 'sleeveStyle', 'liningPreference',
+          'fabricType', 'fitPreference', 'photoUrls', 'attachmentCount', 'measurementUnit',
+          'measurements', 'preferredDeliveryDate', 'quoteConfirmed', 'paymentPlan',
+          'paymentStatus', 'amountPaid', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'customerId', 'tailorId', 'tailorName', 'customerName', 'customerPhone', 'deliveryAddress',
+          'garmentCategory', 'customInstructions', 'neckStyle', 'sleeveStyle', 'liningPreference',
+          'fabricType', 'fitPreference', 'photoUrls', 'attachmentCount', 'measurementUnit',
+          'measurements', 'preferredDeliveryDate', 'estimatedCompletionDate', 'quotedPrice',
+          'quoteConfirmed', 'paymentPlan', 'paymentStatus', 'amountPaid', 'depositAmount',
+          'paymentReceiptId', 'tailorNotes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 32 && data.orderNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.customerId is string && isValidId(data.customerId) &&
+        (!('tailorId' in data) || isValidId(data.tailorId)) &&
+        (!('tailorName' in data) || (data.tailorName is string && data.tailorName.size() >= 1 && data.tailorName.size() <= 100)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 5 && data.customerPhone.size() <= 30 &&
+        data.deliveryAddress is string && data.deliveryAddress.size() >= 5 && data.deliveryAddress.size() <= 400 &&
+        data.garmentCategory in ['Kurti/Suit', 'Blouse', 'Lehenga', 'Dress', 'Trousers', 'Custom'] &&
+        data.customInstructions is string && data.customInstructions.size() <= 1200 &&
+        data.neckStyle is string && data.neckStyle.size() <= 80 &&
+        data.sleeveStyle is string && data.sleeveStyle.size() <= 80 &&
+        data.liningPreference is string && data.liningPreference.size() <= 80 &&
+        data.fabricType is string && data.fabricType.size() <= 80 &&
+        data.fitPreference in ['Tailored Slim', 'Regular Comfort', 'Relaxed Flow'] &&
+        isValidPhotoUrls(data.photoUrls) &&
+        (data.attachmentCount is int) && data.attachmentCount >= 0 && data.attachmentCount <= 3 &&
+        data.measurementUnit in ['in', 'cm'] &&
+        isValidMeasurementsMap(data.measurements) &&
+        isValidDateStr(data.preferredDeliveryDate) &&
+        (!('estimatedCompletionDate' in data) || data.estimatedCompletionDate == '' || isValidDateStr(data.estimatedCompletionDate)) &&
+        (!('quotedPrice' in data) || isValidNumberRange(data.quotedPrice, 0, 1000000)) &&
+        data.quoteConfirmed is bool &&
+        data.paymentPlan in ['unpaid', 'deposit', 'full'] &&
+        data.paymentStatus in ['Unpaid', 'Deposit Paid', 'Paid in Full'] &&
+        isValidNumberRange(data.amountPaid, 0, 1000000) &&
+        (!('depositAmount' in data) || isValidNumberRange(data.depositAmount, 0, 1000000)) &&
+        (!('paymentReceiptId' in data) || (data.paymentReceiptId is string && data.paymentReceiptId.size() <= 120)) &&
+        (!('tailorNotes' in data) || (data.tailorNotes is string && data.tailorNotes.size() <= 600)) &&
+        data.status in [
+          'Order Submitted',
+          'Accepted & Quoted',
+          'Cutting & Stitching',
+          'Quality Check',
+          'Out for Delivery',
+          'Delivered',
+          'Declined'
+        ] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttachment(data, orderId) {
+      return data.keys().hasAll(['orderId', 'customerId', 'fileName', 'mimeType', 'dataUrl', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'customerId', 'fileName', 'mimeType', 'dataUrl', 'createdAt']) &&
+        data.orderId is string && data.orderId == orderId && isValidId(data.orderId) &&
+        data.customerId is string && isValidId(data.customerId) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 &&
+        data.mimeType in ['image/jpeg', 'image/webp', 'image/png'] &&
+        data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 120000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data, orderId) {
+      return data.keys().hasAll(['orderId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'senderId', 'senderName', 'senderRole', 'text', 'photoUrl', 'photoDataUrl', 'createdAt']) &&
+        data.orderId is string && data.orderId == orderId && isValidId(data.orderId) &&
+        data.senderId is string && isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        data.senderRole in ['customer', 'tailor'] &&
+        data.text is string && data.text.size() <= 1500 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 300)) &&
+        (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 120000)) &&
+        (data.text.size() > 0 || ('photoUrl' in data && data.photoUrl.size() > 0) || ('photoDataUrl' in data && data.photoDataUrl.size() > 0)) &&
+        data.createdAt is timestamp;
+    }
+
+    // ── Admin Registry (Read-Only from Client) ──────────────────────────────
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ── Public Tailor Boutique Directory (No PII) ───────────────────────────
+    match /tailors/{tailorId} {
+      allow get: if isValidId(tailorId) && (
+        existing().isPublished == true ||
+        (isVerified() && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
+      allow list: if existing().isPublished == true || (isVerified() && (existing().ownerId == request.auth.uid || isAdmin()));
+
+      allow create: if isVerified() &&
+        isValidId(tailorId) &&
+        isValidTailor(incoming(), tailorId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(tailorId) &&
+        isValidTailor(incoming(), tailorId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'boutiqueName', 'masterTailorName', 'city', 'locality',
+              'experienceYears', 'turnaroundDays', 'startingPrice', 'bio',
+              'specialties', 'sampleProducts', 'isPublished', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(tailorId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // ── Customer Work Reviews (Master Gate: parent /tailors/{tailorId}) ──
+      match /reviews/{reviewId} {
+        allow get: if isValidId(tailorId) && isValidId(reviewId) && existing().tailorId == tailorId;
+        allow list: if isValidId(tailorId) && existing().tailorId == tailorId;
+
+        allow create: if isVerified() &&
+          isValidId(tailorId) &&
+          isValidId(reviewId) &&
+          isValidReview(incoming(), tailorId) &&
+          incoming().customerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/tailors/$(tailorId)) &&
+          get(/databases/$(database)/documents/tailors/$(tailorId)).data.ownerId != request.auth.uid;
+
+        allow update: if false;
+        allow delete: if isVerified() &&
+          isValidId(tailorId) &&
+          isValidId(reviewId) &&
+          (existing().customerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // ── Private User Profiles (PII Isolated) ────────────────────────────────
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'defaultAddress', 'preferredUnit', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      // ── Saved Measurement Profiles (Master Gate: parent /users/{userId}) ──
+      match /measurements/{profileId} {
+        allow get: if isVerified() && isValidId(userId) && isValidId(profileId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerified() && (isOwner(userId) || isAdmin());
+
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(profileId) &&
+          isOwner(userId) &&
+          isValidMeasurement(incoming(), userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(profileId) &&
+          isValidMeasurement(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'label', 'unit', 'bust', 'waist', 'hip', 'shoulderWidth',
+                'sleeveLength', 'armhole', 'neckDepthFront', 'neckDepthBack',
+                'garmentLength', 'notes', 'isDefault', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(profileId) &&
+          (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // ── Custom Tailoring Orders (PII Isolated + Multi-Tailor Routing) ───────
+    match /orders/{orderId} {
+      allow get: if isVerified() && isValidId(orderId) && (
+        existing().customerId == request.auth.uid ||
+        ('tailorId' in existing() && existing().tailorId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().customerId == request.auth.uid ||
+        ('tailorId' in existing() && existing().tailorId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow create: if isVerified() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            incoming().customerId == request.auth.uid &&
+            incoming().status == 'Order Submitted' &&
+            incoming().quoteConfirmed == false &&
+            !('quotedPrice' in incoming()) &&
+            !('tailorNotes' in incoming()) &&
+            (
+              (incoming().paymentStatus == 'Unpaid' && incoming().amountPaid == 0) ||
+              (
+                incoming().paymentStatus in ['Deposit Paid', 'Paid in Full'] &&
+                incoming().amountPaid > 0 &&
+                'paymentReceiptId' in incoming() &&
+                incoming().paymentReceiptId.size() >= 6
+              )
+            )
+          ) ||
+          (
+            isAdmin() &&
+            incoming().customerId == request.auth.uid
+          )
+        );
+
+      allow update: if isVerified() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().customerId == existing().customerId &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Platform Admin or Assigned Tailor managing order lifecycle & quote
+          (
+            (isAdmin() || ('tailorId' in existing() && existing().tailorId == request.auth.uid)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'quotedPrice', 'estimatedCompletionDate', 'tailorNotes',
+              'quoteConfirmed', 'paymentPlan', 'paymentStatus', 'amountPaid',
+              'depositAmount', 'paymentReceiptId', 'deliveryAddress',
+              'customerPhone', 'preferredDeliveryDate', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Customer Actions (Strictly blocked once terminal Delivered/Declined)
+          (
+            existing().customerId == request.auth.uid &&
+            !(existing().status in ['Delivered', 'Declined']) &&
+            (
+              // Action A: Confirm tailor price quote
+              (
+                existing().status == 'Accepted & Quoted' &&
+                incoming().quoteConfirmed == true &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['quoteConfirmed', 'updatedAt'])
+              ) ||
+              // Action B: Record verified upfront/deposit/full checkout payment receipt
+              (
+                incoming().paymentStatus in ['Deposit Paid', 'Paid in Full'] &&
+                incoming().amountPaid > 0 &&
+                incoming().amountPaid >= existing().amountPaid &&
+                'paymentReceiptId' in incoming() &&
+                incoming().paymentReceiptId.size() >= 6 &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'paymentPlan', 'paymentStatus', 'amountPaid', 'depositAmount',
+                  'paymentReceiptId', 'quoteConfirmed', 'updatedAt'
+                ])
+              ) ||
+              // Action C: Update delivery details before cutting begins
+              (
+                existing().status in ['Order Submitted', 'Accepted & Quoted'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['deliveryAddress', 'customerPhone', 'preferredDeliveryDate', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(orderId) && isAdmin();
+
+      // ── Uploaded Design Photo Attachments (Master Gate: parent /orders/{orderId}) ──
+      match /attachments/{attachmentId} {
+        allow get: if isVerified() &&
+          isValidId(orderId) &&
+          isValidId(attachmentId) &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.tailorId == request.auth.uid
+          );
+
+        allow list: if isVerified() &&
+          isValidId(orderId) &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.tailorId == request.auth.uid
+          );
+
+        allow create: if isVerified() &&
+          isValidId(orderId) &&
+          isValidId(attachmentId) &&
+          isValidAttachment(incoming(), orderId) &&
+          incoming().customerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/orders/$(orderId)) &&
+          get(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid;
+
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(orderId) && isAdmin();
+      }
+
+      // ── Real-Time Order Chat Messages (Master Gate: parent /orders/{orderId}) ──
+      match /messages/{messageId} {
+        allow get: if isVerified() &&
+          isValidId(orderId) &&
+          isValidId(messageId) &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.tailorId == request.auth.uid
+          );
+
+        allow list: if isVerified() &&
+          isValidId(orderId) &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.tailorId == request.auth.uid
+          );
+
+        allow create: if isVerified() &&
+          isValidId(orderId) &&
+          isValidId(messageId) &&
+          isValidMessage(incoming(), orderId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/orders/$(orderId)) &&
+          (
+            (isAdmin() && incoming().senderRole in ['tailor', 'customer']) ||
+            (
+              get(/databases/$(database)/documents/orders/$(orderId)).data.tailorId == request.auth.uid &&
+              incoming().senderRole == 'tailor'
+            ) ||
+            (
+              get(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid &&
+              incoming().senderRole == 'customer'
+            )
+          );
+
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(orderId) && isValidId(messageId) && isAdmin();
+      }
+    }
+  }
+}
